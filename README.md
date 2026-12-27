@@ -4,6 +4,13 @@
 
 实测工程：`nana-smy/spaceflight-simulator-android`（Unity 2022.3.62，Mono，5 场景 / 1331 .cs / 60 托管插件 / 154 MB 资产）：构建 ~50 s，运行冒烟 20 s 跑满、0 引用失败、0 加载/音频错误。
 
+## CI 状态
+
+GitHub Actions 已在 `ubuntu-latest`（纯 CPU、无 GPU）上编译通过：见 `ci-status.txt`（当前：`obuild 0.4.2`，二进制 7,151,768 字节，sha256 `12ef8e24...745b`，go1.22.12）。
+
+- `.github/workflows/ci.yml`：push / PR → 编译 + 自检 + 上传 artifact（`obuild-linux-x64`、`SHA256SUMS`）；打 `v*` tag 自动发 Release。
+- 在任意 Unity 工程仓库里自动构建：复制 `examples/unity-project-workflow.yml` 到该仓库 `.github/workflows/obuild-ci.yml`，按需设置仓库变量 `OBUILD_RUNTIME_URL`（预裁剪运行时 tar.gz，可用 `ci/make-ci-runtime.sh` 从 Unity 编辑器生成）。
+
 ## 快速开始
 
 ```bash
@@ -24,7 +31,7 @@ src/        Go 源码：SerializedFile 写入器、scene_*.go 资产烘焙、gpm
             builtin_extra.go 自产 unity_builtin_extra、scene_audio.go FSB5 音频、seeds/ 内嵌 ggm 骨架、typetree_data.json
 ci/         prepare-runtime.sh（下载编辑器→MD5→裁剪）、make-ci-runtime.sh（裁成最小运行时）
 examples/   unity-project-workflow.yml（在 Unity 工程仓库里跑 GitHub Actions 的模板）
-.github/    ci.yml：编译 + 自检 + artifact，打 tag v* 自动发 Release
+.github/    ci.yml：编译 + 自检 + artifact，打 tag v* 自动发 Release；bootstrap.yml：首次导入源码树（已完成）
 ```
 
 ## 实现要点
@@ -40,3 +47,4 @@ examples/   unity-project-workflow.yml（在 Unity 工程仓库里跑 GitHub Act
 - 自定义 `.shader` 仍为占位 Shader（无编译后的 GPU 程序）；真实 GPU 渲染未验证（本机无 GL/Vulkan 上下文）。
 - 仅覆盖 Linux64 + Mono 播放器 + 内置渲染管线；IL2CPP、URP/HDRP 未实现。
 - `globalgamemanagers` 中引擎自生成管理器（ScriptMapper/MonoManager/DelayedCallManager/RuntimeInitializeOnLoadManager/StreamingManager）保留骨架。
+- `spaceflight-simulator-android` 远程 `main` 当前在 `Assets/Scripts/Assembly-CSharp/SFS/UI/DialogFitLayout.cs:136` 有 1 个编译错误（`RectTransform.rootCanvas` 不存在），需应用本地修复后才能端到端构建。
