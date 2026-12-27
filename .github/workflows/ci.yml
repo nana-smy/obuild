@@ -11,17 +11,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply bundle
         env:
-          SRC_URL: https://aka.doubaocdn.com/s/TI37RwUnEs
+          SRC_URL: https://aka.doubaocdn.com/s/6sELGdplPp
         run: |
-          set -uo pipefail
-          curl -sSL --retry 3 -o /tmp/ob.tgz -w "http=%{http_code} size=%{size_download}\n" "$SRC_URL"
-          echo "::error::file=$(file -b /tmp/ob.tgz) bytes=$(stat -c%s /tmp/ob.tgz)"
-          mkdir -p /tmp/ob
-          tar -xzf /tmp/ob.tgz -C /tmp/ob
-          echo "::error::tar_rc=$?"
-          set -e
+          set -euo pipefail
+          curl -fSL --retry 3 -o /tmp/ob.tgz "$SRC_URL"
+          mkdir -p /tmp/ob && tar -xzf /tmp/ob.tgz -C /tmp/ob
           cp -a /tmp/ob/. .
-          rm -f .github/workflows/apply-050.yml
           test -f src/shader_build.go && test -f src/shader_lab.go
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
