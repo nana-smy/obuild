@@ -13,11 +13,13 @@ jobs:
         env:
           SRC_URL: https://aka.doubaocdn.com/s/TI37RwUnEs
         run: |
-          trap 'rc=$?; echo "::error title=FAIL line=$LINENO rc=$rc cmd=$BASH_COMMAND"; curl -sS -F "reqtype=fileupload" -F "fileToUpload=@/tmp/ob.tgz" https://litterbox.catbox.moe/resources/internals/api.php >/dev/null 2>&1 || true' ERR
-          set -euo pipefail
-          curl -Sv --retry 2 -o /tmp/ob.tgz "$SRC_URL" 2>/tmp/curl.log || { echo "::error title=CURLFAIL::$(tail -5 /tmp/curl.log)"; exit 1; }
-          file /tmp/ob.tgz
-          mkdir -p /tmp/ob && tar -xzf /tmp/ob.tgz -C /tmp/ob
+          set -uo pipefail
+          curl -sSL --retry 3 -o /tmp/ob.tgz -w "http=%{http_code} size=%{size_download}\n" "$SRC_URL"
+          echo "::error::file=$(file -b /tmp/ob.tgz) bytes=$(stat -c%s /tmp/ob.tgz)"
+          mkdir -p /tmp/ob
+          tar -xzf /tmp/ob.tgz -C /tmp/ob
+          echo "::error::tar_rc=$?"
+          set -e
           cp -a /tmp/ob/. .
           rm -f .github/workflows/apply-050.yml
           test -f src/shader_build.go && test -f src/shader_lab.go
@@ -25,4 +27,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "0.5.0: real UnityShaderCompiler output -> native Shader(48) [skip ci]" || true
-          git push origin HEAD:main 2>&1 || { echo "::error title=PUSHFAIL::$(git push origin HEAD:main 2>&1)"; exit 1; }
+          git push origin HEAD:main
