@@ -48,3 +48,14 @@ examples/   unity-project-workflow.yml（在 Unity 工程仓库里跑 GitHub Act
 - 仅覆盖 Linux64 + Mono 播放器 + 内置渲染管线；IL2CPP、URP/HDRP 未实现。
 - `globalgamemanagers` 中引擎自生成管理器（ScriptMapper/MonoManager/DelayedCallManager/RuntimeInitializeOnLoadManager/StreamingManager）保留骨架。
 - `spaceflight-simulator-android` 远程 `main` 当前在 `Assets/Scripts/Assembly-CSharp/SFS/UI/DialogFitLayout.cs:136` 有 1 个编译错误（`RectTransform.rootCanvas` 不存在），需应用本地修复后才能端到端构建。
+
+## 0.4.3：原生接入 UnityShaderCompiler（不启动编辑器也能真实编译 Shader）
+
+`obuild shaderprobe <file.shader> --runtime DIR [--platform 15|18] [--sout FILE]` 用 Go 直接实现 Unity 编辑器侧的本地 IPC 协议（`src/shader_ipc.go`），拉起 `Data/Tools/UnityShaderCompiler` 并完成 `initializeCompiler` → `compileSnippet` → `shutdown`，把 `.shader` 里的 CGPROGRAM/HLSLPROGRAM 程序块真编译成播放器可用的程序字节。
+
+- 线格式：每条数据项前 4 字节标记 `e4 d1 0b 0c`，整数 i32 LE、长度/长整数 u64 LE、字符串=len+bytes；握手为空串；`initializeCompiler` 后回协议号与能力表（2022.3.62f3c1：协议 `0xfc04c230`，能力表 26 项）。
+- 2022.3 的 `compileSnippet` 请求在 `disabled` 列表后只有 `keywords_off`（i32），随后是 `flags(u64) language program platform requirements(u64) program_mask start_line toolchain`；较新的 6000.x 在两者之间多一个 `constants` 字符串（提前插入会让编译器报 `Protocol error - failed to match magic number`）。
+- 运行时需要随编辑器分发的 `Data/Tools/libdxcompiler.so` 与 `Data/Tools/D3DCompiler_47.dll`（裁剪运行时需保留）；CGIncludes 在 `Data/CGIncludes`。
+- `#pragma vertex/fragment` 决定 `program_mask`（vertex=2，fragment=4）；CGPROGRAM 的 `language=0`，HLSLPROGRAM 的 `language=3`。
+- 实测（spaceflight-simulator-android，44 个 `.shader`，首块、platform 15 GLCore）：32 个成功产出 GLSL 程序（`program_type=6`，含反射行），如 `Hidden/FillCrop` 2116 字节、`SFS/Atmosphere` 8115 字节、`TMP_SDF` 8595 字节；platform 18 Vulkan 也可编译（`Hidden/FillCrop` 1161 字节）。失败 12 个：5 个 `#pragma surface` 曲面着色器、其余为解包成单行且 pragma 粘连或 CGINCLUDE 结构。
+- 下一步：把真实编译结果写入 Shader(48) 对象替代占位 stub，接入 `m_CompressedBlob` 与关键字变体表；`obuild build` 目前仍用占位 Shader。
