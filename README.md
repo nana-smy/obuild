@@ -1,2 +1,42 @@
-# obuild
-不启动 Unity 编辑器、完全独立的 Unity 工程构建管线：原生写出 SerializedFile（level/sharedassets/resources/globalgamemanagers），纯 CPU 构建，可用于 GitHub Actions 自动构建
+# obuild — 不启动 Unity 编辑器、完全独立的 Unity 工程构建管线
+
+`obuild` 直接读 Unity 工程源码：Roslyn 编译脚本 → 播放器模板装配 → **原生写出整套 SerializedFile v22 数据文件**（globalgamemanagers、level0..N、sharedassets0/1、resources.assets、unity_builtin_extra、boot.config），再从零烘焙资产（材质/贴图/prefab 展开/动画/Mesh/TMP 字体/AudioClip FSB5/TextAsset/LightingSettings），全程不启动 Unity 编辑器、不需要许可证、不需要 GPU 或显示环境。Go 静态单文件。
+
+实测工程：`nana-smy/spaceflight-simulator-android`（Unity 2022.3.62，Mono，5 场景 / 1331 .cs / 60 托管插件 / 154 MB 资产）：构建 ~50 s，运行冒烟 20 s 跑满、0 引用失败、0 加载/音频错误。
+
+## 快速开始
+
+```bash
+# 1) 编译
+go build -o obuild ./src        # 或下载 Release 里的 obuild-linux-x64
+# 2) 准备最小运行时（263 MB，只含播放器模板/BCL/Roslyn/引用程序集/FSBTool）
+./ci/prepare-runtime.sh ci-runtime          # 从 Unity 2022.3.62f3c1 中国版 Linux 编辑器裁剪
+# 3) 构建工程
+OBUILD_RUNTIME=$PWD/ci-runtime/Editor ./obuild build <unity-project> --out out
+# 4) 冒烟运行（无 GPU）
+cd out && DISPLAY= SDL_VIDEODRIVER=dummy timeout 25 "./<Product>.x86_64" -batchmode -nographics -logFile -
+```
+
+## 仓库结构
+
+```
+src/        Go 源码：SerializedFile 写入器、scene_*.go 资产烘焙、gpm_settings.go ProjectSettings 重生成、
+            builtin_extra.go 自产 unity_builtin_extra、scene_audio.go FSB5 音频、seeds/ 内嵌 ggm 骨架、typetree_data.json
+ci/         prepare-runtime.sh（下载编辑器→MD5→裁剪）、make-ci-runtime.sh（裁成最小运行时）
+examples/   unity-project-workflow.yml（在 Unity 工程仓库里跑 GitHub Actions 的模板）
+.github/    ci.yml：编译 + 自检 + artifact，打 tag v* 自动发 Release
+```
+
+## 实现要点
+
+- SerializedFile v22 原生写入（类哈希类型表、无 TypeTree、平台 19、对齐/metadata 完整）。
+- `globalgamemanagers`：内嵌骨架起步，按工程 `ProjectSettings/*.asset` 重新生成 PlayerSettings、InputManager、TagManager、AudioManager、GraphicsSettings、TimeManager、Physics/Physics2D、QualitySettings、NavMeshAreas、ClusterInputManager、VFXManager，改写场景表与 ResourceManager。
+- 资产烘焙：.mat/TMP 材质、贴图、prefab 展开、.anim、Mesh、字体、TextAsset、.lighting、DLL 插件 MonoScript 指纹映射、子资产兜底映射。
+- 音频：优先 FSBTool 编 FSB5 Vorbis；FSBTool 缺失或 `OBUILD_PURE_GO_AUDIO=1` 时走纯 Go（oggvorbis 解码 + 自写 FSB5 PCM16）。
+- 自产 `unity_builtin_extra`（45 个内置 Shader 占位）与 `unity default resources`。
+
+## 已知边界
+
+- 自定义 `.shader` 仍为占位 Shader（无编译后的 GPU 程序）；真实 GPU 渲染未验证（本机无 GL/Vulkan 上下文）。
+- 仅覆盖 Linux64 + Mono 播放器 + 内置渲染管线；IL2CPP、URP/HDRP 未实现。
+- `globalgamemanagers` 中引擎自生成管理器（ScriptMapper/MonoManager/DelayedCallManager/RuntimeInitializeOnLoadManager/StreamingManager）保留骨架。

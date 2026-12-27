@@ -1,0 +1,41 @@
+# 在任意 Unity 工程仓库里独立构建（纯 CPU，无 GPU、无 Unity 编辑器）
+# 1) 把本文件放到 .github/workflows/obuild-ci.yml，并调整 PROJECT_DIR
+# 2) 可把 obuild-ci-runtime-2022.3.62f3c1.tar.gz 放到 Release，设仓库变量 OBUILD_RUNTIME_URL 跳过下载编辑器
+name: obuild-ci
+on: [push, pull_request, workflow_dispatch]
+env:
+  PROJECT_DIR: .
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
+      - uses: actions/checkout@v4
+        with:
+          repository: nana-smy/obuild
+          ref: main
+          path: .obuild-src
+      - run: cd .obuild-src/src && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../obuild .
+      - uses: actions/cache@v4
+        id: rt
+        with:
+          path: ci-runtime
+          key: obuild-runtime-2022.3.62f3c1-v2
+      - if: steps.rt.outputs.cache-hit != 'true'
+        env: { RUNTIME_TAR_URL: '${{ vars.OBUILD_RUNTIME_URL }}' }
+        run: |
+          set -euo pipefail
+          mkdir -p ci-runtime
+          if [ -n "${RUNTIME_TAR_URL:-}" ]; then curl -fSL -o /tmp/rt.tar.gz "$RUNTIME_TAR_URL"; tar -xzf /tmp/rt.tar.gz -C ci-runtime;
+          else bash .obuild-src/ci/prepare-runtime.sh ci-runtime; fi
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2 libgl1 libglu1-mesa libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 libxinerama1
+      - run: OBUILD_RUNTIME=$PWD/ci-runtime/Editor .obuild-src/obuild build "$PROJECT_DIR" --out out 2>&1 | tee build.log
+      - run: |
+          cd out; EXE=$(ls *.x86_64 | head -1); rc=0
+          DISPLAY= SDL_VIDEODRIVER=dummy timeout 25 "./$EXE" -batchmode -nographics -logFile - > run.log 2>&1 || rc=$?
+          echo "player exit=$rc"; grep -c '\[Hub\]' run.log || true
+      - uses: actions/upload-artifact@v4
+        with: { name: unity-linux64, path: out }
