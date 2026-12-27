@@ -1,0 +1,7 @@
+obuild_version=obuild 0.4.2 (open build pipeline MVP)
+binary_sha256=12ef8e24e01422a6843b67f307a1d798ce5e6d2d1958ed4fc35a6b809374745b
+binary_bytes=7151768
+go_version=go version go1.22.12 linux/amd64
+runner=Linux X64
+commit=e9a4d3e1dc3fc33b5ba0d89e3a4f46b141f30ab1
+built_at=2026-12-27T03:27:00Z
