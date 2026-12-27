@@ -97,6 +97,7 @@ type assetBaker struct {
 	warned    map[string]bool
 	statRef   map[string]int // 资产类型 → 被解析引用次数
 	statFail  map[string]int
+	runtimeData string // Unity 运行时 Data 目录（用于调 UnityShaderCompiler 真实编译着色器）
 }
 
 func buildAssetGuidIndex(project string) map[string]string {
@@ -158,6 +159,9 @@ func newAssetBaker(project string, nb *nativeBuilder) *assetBaker {
 		warned:     map[string]bool{},
 		statRef:  map[string]int{},
 		statFail: map[string]int{},
+	}
+	if r, err := findRuntime(); err == nil {
+		bk.runtimeData = r.Data
 	}
 	return bk
 }
@@ -854,6 +858,11 @@ func shaderStubFor(name string) ([]byte, error) {
 	return out, nil
 }
 
+var (
+	shaderPayloadMu    sync.Mutex
+	shaderPayloadCache = map[string][]byte{}
+)
+
 // bakeShaderFile：.shader → Shader(48)（pathID 4800000，Unity 导入器约定）
 func (bk *assetBaker) bakeShaderFile(st *assetSrc, abs, rel string) {
 	raw, err := os.ReadFile(abs)
@@ -869,11 +878,48 @@ func (bk *assetBaker) bakeShaderFile(st *assetSrc, abs, rel string) {
 		bk.warnf("着色器缺少 Shader \"名称\"：%s", rel)
 		return
 	}
-	data, err := shaderStubFor(name)
-	if err != nil {
-		bk.warnf("着色器占位编码失败 %s：%v", rel, err)
-		return
+	var data []byte
+	realOK := false
+	shaderPayloadMu.Lock()
+	if cached, ok := shaderPayloadCache[abs]; ok {
+		data = cached
+		realOK = true
 	}
+	shaderPayloadMu.Unlock()
+	if data == nil && os.Getenv("OBUILD_SHADER_STUB") == "" && bk.runtimeData != "" {
+		sh, perr := parseShaderLab(string(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))))
+		if perr == nil && sh != nil && sh.Name == name {
+			res, berr := buildRealShaderPayload(sh, abs, bk.runtimeData, func(f string, a ...interface{}) {
+				if os.Getenv("OBUILD_SHADER_LOG") != "" {
+					fmt.Printf("    [着色器编译] "+f+"\n", a...)
+				}
+			})
+			if berr == nil {
+				data = res.Payload
+				realOK = true
+				shaderPayloadMu.Lock()
+				shaderPayloadCache[abs] = data
+				shaderPayloadMu.Unlock()
+				if os.Getenv("OBUILD_SHADER_LOG") != "" {
+					fmt.Printf("    [着色器编译] %s：真实编译 %d 变体，%d 字节，用时 %v\n", name, res.VariantCnt, len(data), res.CompileTime)
+				}
+			} else {
+				bk.warnf("着色器真实编译失败，回退占位 %s：%v", rel, berr)
+			}
+		} else if perr != nil {
+			bk.warnf("ShaderLab 解析失败，回退占位 %s：%v", rel, perr)
+		} else {
+			bk.warnf("ShaderLab 解析名称不一致，回退占位 %s", rel)
+		}
+	}
+	if data == nil {
+		data, err = shaderStubFor(name)
+		if err != nil {
+			bk.warnf("着色器占位编码失败 %s：%v", rel, err)
+			return
+		}
+	}
+	_ = realOK
 	id := bk.newID()
 	st.ids[4800000] = id
 	bk.f.Objects = append(bk.f.Objects, sfObject{PathID: id, TypeIdx: bk.typeFor(48, ""), Data: data})

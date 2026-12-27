@@ -23,7 +23,7 @@ jobs:
         id: rt
         with:
           path: ci-runtime
-          key: obuild-runtime-2022.3.62f3c1-v2
+          key: obuild-runtime-2022.3.62f3c1-v3
       - if: steps.rt.outputs.cache-hit != 'true'
         env: { RUNTIME_TAR_URL: '${{ vars.OBUILD_RUNTIME_URL }}' }
         run: |

@@ -38,6 +38,11 @@ var shaderWireMarker = [4]byte{0xe4, 0xd1, 0x0b, 0x0c}
 const shaderCompilerExpectedProtocol uint32 = 0xf404c210
 const shaderCompilerPlatforms = 29
 
+const (
+	shaderCompilerProtocol22 uint32 = 0xfc04c230
+	shaderCompilerCaps22     = 26
+)
+
 // shaderCompiler 是一个活着的 UnityShaderCompiler 子进程及其套接字连接。
 type shaderCompiler struct {
 	cmd          *exec.Cmd
@@ -252,6 +257,20 @@ func (sc *shaderCompiler) initialize(dataDir string) error {
 		return fmt.Errorf("读协议版本失败: %w", err)
 	}
 	sc.protocol = uint32(ver)
+	// 2022.3.62f3c1（协议 0xfc04c230）能力表固定 26 条，直接读满，避免每条启动都等读超时。
+	if sc.protocol == shaderCompilerProtocol22 {
+		for i := 0; i < shaderCompilerCaps22; i++ {
+			capb, err := sc.readLong()
+			if err != nil {
+				return fmt.Errorf("读能力表[%d]失败: %w", i, err)
+			}
+			if _, err := sc.readInt(); err != nil {
+				return fmt.Errorf("读能力表[%d]失败: %w", i, err)
+			}
+			sc.Capabilities = append(sc.Capabilities, capb)
+		}
+		return nil
+	}
 	// 不同 Unity 小版本协议号会变（2022.3.62f3c1 为 0xfc04c230），帧格式一致，仅记录不拒绝。
 	// 能力表条目数随版本不同（2022.3.62f3c1 为 26 条，较新编辑器 29 条）。
 	// 读满一组 (u64, i32) 后若不再有数据（短暂读超时），即视为表结束。

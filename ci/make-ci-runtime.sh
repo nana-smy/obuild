@@ -16,6 +16,11 @@ cp -a "$DATA/DotNetSdkRoslyn" "$DATA/NetCoreRuntime" "$DATA/UnityReferenceAssemb
 cp -a "$DATA/Managed/UnityEngine" "$DST/Managed/"
 for f in UnityEngine.dll UnityEditor.dll Newtonsoft.Json.dll; do [ -f "$DATA/Managed/$f" ] && cp -a "$DATA/Managed/$f" "$DST/Managed/"; done
 cp -a "$DATA/Tools/FSBTool" "$DST/Tools/" 2>/dev/null || true   # FSBTool 可选（缺失时 obuild 自动走纯 Go PCM16 音频）
+# 着色器真实编译：UnityShaderCompiler 及其依赖（纯 CPU），以及 CGIncludes
+for f in UnityShaderCompiler libdxcompiler.so D3DCompiler_47.dll; do
+  [ -f "$DATA/Tools/$f" ] && cp -a "$DATA/Tools/$f" "$DST/Tools/"
+done
+[ -d "$DATA/CGIncludes" ] && cp -a "$DATA/CGIncludes" "$DST/CGIncludes"
 echo "[2/3] 去除调试符号与文档"
 find "$OUT" \( -name "*.pdb" -o -name "*_s.debug" -o -name "*.xml" -o -name "*.mdb" \) -type f -delete 2>/dev/null || true
 echo "[3/3] 清单"

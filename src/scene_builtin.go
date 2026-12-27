@@ -570,6 +570,16 @@ func writeTTInner(b *binBuf, n *ttNode, v *yVal) error {
 		}
 		isMap := n.Type == "map"
 		for _, e := range elems {
+			// ttDecodePayload 解出的 map/pair 是 {"first":..., "second":...}，与 YAML 单键映射不同，直接按 pair 两字段写
+			if isMap && dataNode.Type == "pair" && len(dataNode.Kids) >= 2 && e != nil && e.Map != nil && e.Map["first"] != nil && e.Map["second"] != nil && dataNode.Kids[0].Name == "first" {
+				if err := writeTT(b, dataNode.Kids[0], e.Map["first"]); err != nil {
+					return err
+				}
+				if err := writeTT(b, dataNode.Kids[1], e.Map["second"]); err != nil {
+					return err
+				}
+				continue
+			}
 			if isMap && dataNode.Type == "pair" && len(dataNode.Kids) >= 2 && e != nil && e.Map != nil {
 				// Unity 的 map 在 YAML 里写成单键映射序列：- key: value
 				key, val := "", (*yVal)(nil)

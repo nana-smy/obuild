@@ -1,7 +1,8 @@
-obuild_version=obuild 0.4.3 (open build pipeline MVP)
-binary_sha256=9ffbf284c639c62ad3a8ecc1f7d1ab968f58136144f881f6c22a236dc2b5c526
-binary_bytes=7688344
-go_version=go version go1.22.12 linux/amd64
-runner=Linux X64
-commit=4a891bb507761e14704ae0e3e9f38715809fb877
-built_at=2026-12-27T04:51:54Z
+obuild_version=obuild 0.5.0 (open build pipeline MVP)
+binary_sha256=8b341281cda57ecd69a719bd6c7ab188476dab0e0146254ff019e7301448c865
+binary_bytes=7880856
+go_version=go version go1.23.0 linux/amd64
+shader_real_compile=44/44
+build_s=77
+smoke=15s rc124 Hub=2
+note=0.5.0 real Shader(48) build; see README

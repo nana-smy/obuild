@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const obuildVersion = "0.4.3"
+const obuildVersion = "0.5.0"
 
 var (
 	flagRuntime  string
@@ -72,6 +72,8 @@ func main() {
 		err = cmdAssemble()
 	case "build":
 		err = cmdBuild()
+	case "shaderprobe":
+		err = cmdShaderProbe(positional)
 	default:
 		err = fmt.Errorf("未知子命令 %q", cmd)
 	}
@@ -96,6 +98,7 @@ func usage() {
   obuild compile  <project> --out DIR [--runtime DIR] [--target linux64] [--editor] [--defines A;B] [--verbose]
   obuild assemble <project> --out DIR [--runtime DIR] [--compiled DIR]
   obuild build    <project> --out DIR [--runtime DIR] [--editor] [--defines A;B] [--run] [--verbose]
+  obuild shaderprobe <file.shader> [--runtime DIR] [--platform 15|18] [--language 0|1] [--mask N] [--sout FILE]
 
 选项:
   --runtime DIR    裁剪后的 Unity 运行时目录（含 Data/），或直接指向 Data 目录
@@ -162,6 +165,35 @@ func parseFlags(args []string) error {
 			}
 		case a == "--unity-version":
 			flagUnityVer, err = next()
+		case a == "--platform":
+			var s string
+			s, err = next()
+			if err == nil {
+				flagShaderPlatform, err = strconv.Atoi(s)
+			}
+		case a == "--language":
+			var s string
+			s, err = next()
+			if err == nil {
+				flagShaderLang, err = strconv.Atoi(s)
+			}
+		case a == "--mask":
+			var s string
+			s, err = next()
+			if err == nil {
+				flagShaderMask, err = strconv.Atoi(s)
+				if err == nil {
+					flagShaderMaskSet = true
+				}
+			}
+		case a == "--program":
+			var s string
+			s, err = next()
+			if err == nil {
+				flagShaderProgram, err = strconv.Atoi(s)
+			}
+		case a == "--sout":
+			flagShaderOut, err = next()
 		case strings.HasPrefix(a, "-"):
 			if a == "-h" {
 				continue
