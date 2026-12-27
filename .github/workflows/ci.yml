@@ -1,25 +1,59 @@
 name: ci
+
 on:
   push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
-  apply050:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply bundle
-        env:
-          SRC_URL: https://aka.doubaocdn.com/s/6sELGdplPp
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache-dependency-path: src/go.sum
+      - name: 编译 obuild（静态单文件，无 GPU/显示依赖）
+        run: cd src && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../obuild-linux-x64 .
+      - name: 自检
+        run: |
+          ./obuild-linux-x64 version
+          sha256sum obuild-linux-x64 | tee SHA256SUMS
+          ls -la obuild-linux-x64 src/seeds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obuild-linux-x64
+          path: |
+            obuild-linux-x64
+            SHA256SUMS
+      - name: 写回构建状态（可观测证据）
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -euo pipefail
-          curl -fSL --retry 3 -o /tmp/ob.tgz "$SRC_URL"
-          mkdir -p /tmp/ob && tar -xzf /tmp/ob.tgz -C /tmp/ob
-          cp -a /tmp/ob/. .
-          test -f src/shader_build.go && test -f src/shader_lab.go
+          {
+            echo "obuild_version=$(./obuild-linux-x64 version)"
+            echo "binary_sha256=$(sha256sum obuild-linux-x64 | cut -d' ' -f1)"
+            echo "binary_bytes=$(stat -c%s obuild-linux-x64)"
+            echo "go_version=$(go version)"
+            echo "runner=${{ runner.os }} ${{ runner.arch }}"
+            echo "commit=${GITHUB_SHA}"
+            echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > ci-status.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "0.5.0: real UnityShaderCompiler output -> native Shader(48) [skip ci]" || true
-          git push origin HEAD:main
+          git add ci-status.txt
+          git commit -m "ci: update ci-status.txt [skip ci]" || true
+          git push || true
+      - name: 发布（tag v*）
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            obuild-linux-x64
+            SHA256SUMS
