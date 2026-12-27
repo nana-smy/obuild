@@ -28,7 +28,7 @@ import (
 	"time"
 )
 
-const obuildVersion = "0.4.2"
+const obuildVersion = "0.4.3"
 
 var (
 	flagRuntime  string
