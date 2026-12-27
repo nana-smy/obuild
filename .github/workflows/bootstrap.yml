@@ -15,16 +15,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-      - name: Import obuild 0.4.2 source tree
+      - name: Import obuild 0.4.2 source tree (src, ci, examples, README)
         env:
-          SRC_URL: https://aka.doubaocdn.com/s/4ckOuOU0Y7
+          SRC_URL: https://aka.doubaocdn.com/s/Ny6v30mSiV
         run: |
           set -euo pipefail
           if [ -f src/go.mod ]; then echo "source tree already present, skip import"; exit 0; fi
           curl -fSL --retry 5 --retry-delay 5 -o /tmp/obuild-src.tar.gz "$SRC_URL"
           tar -xzf /tmp/obuild-src.tar.gz -C .
+          rm -rf .github/workflows/ci.yml.tmp
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "import obuild 0.4.2 source tree (src, ci, workflows, README)"
+          git commit -m "import obuild 0.4.2 source tree (src, ci, examples, README)"
           git push
